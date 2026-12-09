@@ -25,6 +25,12 @@ done
 # Create installation directory
 mkdir -p "$REPO_DIR"
 
+# Stop existing service before replacing binary
+if [ -x /etc/init.d/ip253-tunnel-netherlands ]; then
+    echo "Stopping existing service..."
+    /etc/init.d/ip253-tunnel-netherlands stop
+fi
+
 # Install files
 cp "$SOURCE_DIR/ip253_tunnel" "$REPO_DIR/ip253_tunnel"
 cp "$SOURCE_DIR/config_netherlands.ini" "$REPO_DIR/config_netherlands.ini"
