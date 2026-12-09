@@ -35,7 +35,7 @@ chmod 600 "$REPO_DIR/config_netherlands.ini"
 chmod 600 "$REPO_DIR/psk.key"
 
 # Create procd service
-cat > /etc/init.d/ip253-tunnel <<'EOF'
+cat > /etc/init.d/ip253-tunnel-netherlands <<'EOF'
 #!/bin/sh /etc/rc.common
 
 USE_PROCD=1
@@ -53,11 +53,11 @@ start_service() {
 }
 EOF
 
-chmod 755 /etc/init.d/ip253-tunnel
+chmod 755 /etc/init.d/ip253-tunnel-netherlands
 
 # Enable and start service
-/etc/init.d/ip253-tunnel enable
-/etc/init.d/ip253-tunnel restart
+/etc/init.d/ip253-tunnel-netherlands enable
+/etc/init.d/ip253-tunnel-netherlands restart
 
 echo "=== Installation completed ==="
-/etc/init.d/ip253-tunnel status
+/etc/init.d/ip253-tunnel-netherlands status
