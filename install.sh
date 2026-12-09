@@ -1,47 +1,82 @@
 
 #!/bin/sh
 
-set -e
+set -eu
 
-REPO_DIR="/etc/ip253-tunnel"
-SOURCE_DIR="$(dirname "$0")/files"
+REPO="/etc/ip253-tunnel"
+SERVICE="/etc/init.d/ip253-tunnel-netherlands"
+API="https://api.github.com/repos/vavtonomov2-design/timofeev-ip253-openwrt24/contents"
+TMP="/tmp/ip253-install-$$"
 
-echo "=== IP253 Tunnel installation ==="
+echo "=== IP253 Tunnel installer ==="
 
-# Check root
 if [ "$(id -u)" != "0" ]; then
     echo "ERROR: Run as root"
     exit 1
 fi
 
-# Check files
-for file in ip253_tunnel config_netherlands.ini psk.key; do
-    if [ ! -f "$SOURCE_DIR/$file" ]; then
-        echo "ERROR: Missing file: $file"
-        exit 1
-    fi
-done
-
-# Create installation directory
-mkdir -p "$REPO_DIR"
-
-# Stop existing service before replacing binary
-if [ -x /etc/init.d/ip253-tunnel-netherlands ]; then
-    echo "Stopping existing service..."
-    /etc/init.d/ip253-tunnel-netherlands stop
+if [ -z "${GH_TOKEN:-}" ]; then
+    echo "ERROR: GitHub token is missing"
+    exit 1
 fi
 
-# Install files
-cp "$SOURCE_DIR/ip253_tunnel" "$REPO_DIR/ip253_tunnel"
-cp "$SOURCE_DIR/config_netherlands.ini" "$REPO_DIR/config_netherlands.ini"
-cp "$SOURCE_DIR/psk.key" "$REPO_DIR/psk.key"
+mkdir -p "$TMP/files"
 
-chmod 755 "$REPO_DIR/ip253_tunnel"
-chmod 600 "$REPO_DIR/config_netherlands.ini"
-chmod 600 "$REPO_DIR/psk.key"
+download() {
+    wget -q \
+        --header="Authorization: Bearer $GH_TOKEN" \
+        --header="Accept: application/vnd.github.raw" \
+        -O "$2" \
+        "$API/$1?ref=main" || {
+            echo "ERROR: Download failed: $1"
+            exit 1
+        }
 
-# Create procd service
-cat > /etc/init.d/ip253-tunnel-netherlands <<'EOF'
+    if [ ! -s "$2" ]; then
+        echo "ERROR: Empty file: $1"
+        exit 1
+    fi
+}
+
+echo "Downloading files..."
+
+download "files/ip253_tunnel" "$TMP/files/ip253_tunnel"
+download "files/config_netherlands.ini" "$TMP/files/config_netherlands.ini"
+download "files/psk.key" "$TMP/files/psk.key"
+
+chmod 755 "$TMP/files/ip253_tunnel"
+chmod 600 "$TMP/files/config_netherlands.ini"
+chmod 600 "$TMP/files/psk.key"
+
+echo "Stopping existing service..."
+
+if [ -x "$SERVICE" ]; then
+    "$SERVICE" stop || true
+fi
+
+sleep 1
+
+if command -v pidof >/dev/null 2>&1 && pidof ip253_tunnel >/dev/null 2>&1; then
+    echo "ERROR: ip253_tunnel is still running."
+    echo "Stop the other running instance before updating."
+    exit 1
+fi
+
+echo "Installing files..."
+
+mkdir -p "$REPO"
+
+cp "$TMP/files/ip253_tunnel" "$REPO/ip253_tunnel"
+cp "$TMP/files/config_netherlands.ini" "$REPO/config_netherlands.ini"
+cp "$TMP/files/psk.key" "$REPO/psk.key"
+
+chmod 755 "$REPO/ip253_tunnel"
+chmod 600 "$REPO/config_netherlands.ini"
+chmod 600 "$REPO/psk.key"
+
+echo "Creating procd service..."
+
+cat > "$SERVICE" <<'EOF'
 #!/bin/sh /etc/rc.common
 
 USE_PROCD=1
@@ -55,15 +90,22 @@ start_service() {
     procd_open_instance
     procd_set_param command "$APP" -config "$CONFIG"
     procd_set_param respawn
+    procd_set_param stdout 1
+    procd_set_param stderr 1
     procd_close_instance
 }
 EOF
 
-chmod 755 /etc/init.d/ip253-tunnel-netherlands
+chmod 755 "$SERVICE"
 
-# Enable and start service
-/etc/init.d/ip253-tunnel-netherlands enable
-/etc/init.d/ip253-tunnel-netherlands restart
+echo "Enabling service..."
 
-echo "=== Installation completed ==="
-/etc/init.d/ip253-tunnel-netherlands status
+"$SERVICE" enable
+"$SERVICE" start
+
+sleep 2
+
+echo "=== Installation finished ==="
+"$SERVICE" status
+
+rm -rf "$TMP"
