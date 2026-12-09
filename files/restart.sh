@@ -2,4 +2,4 @@
 #!/bin/sh
 set -e
 
-service ip253-tunnel restart
+service ip253-tunnel-netherlands restart
